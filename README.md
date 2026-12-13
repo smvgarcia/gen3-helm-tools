@@ -1,8 +1,8 @@
 # gen3-helm-tools
 
-Tools for auditing the Helm charts in [uc-cdis/gen3-helm](https://github.com/uc-cdis/gen3-helm), or any fork of it. The first tool checks which container image tags the charts deploy. These tools aren't part of gen3-helm and aren't maintained by the Gen3 team.
+Tools for auditing the Helm charts in [uc-cdis/gen3-helm](https://github.com/uc-cdis/gen3-helm), or any fork of it. The first tool checks which container image tags the charts deploy. These tools aren't part of `gen3-helm` and aren't maintained by the Gen3 team.
 
-Each gen3-helm chart says which image its service runs, as an image **repository** and a **tag** in `values.yaml`. Most charts follow the default branch (`main` or `master`), but some are pinned to a release or a feature branch. And an unquoted tag can be silently changed by Helm: `2025.10` is deployed as `2025.1`. This tool finds both kinds of chart automatically, so nobody has to open each file by hand.
+Each `gen3-helm` chart says which image its service runs, as an image **repository** and a **tag** in `values.yaml`. Most charts follow the default branch (`main` or `master`), but some are pinned to a release or a feature branch. And an unquoted tag can be silently changed by Helm: `2025.10` is deployed as `2025.1`. This tool finds both kinds of chart automatically, so nobody has to open each file by hand.
 
 ## Quick start
 
@@ -45,7 +45,7 @@ By default, the tools check `uc-cdis/gen3-helm`, which is the Gen3 Helm repo. To
   python gen3_helm_images.py --local ../my-gen3-helm
   ```
 
-The same options work for `image_ages.py` and the Slack report. A fork needs the same layout as gen3-helm, with each chart in `helm/<chart>/`.
+The same options work for `image_ages.py` and the Slack report. A fork needs the same layout as `gen3-helm`, with each chart in `helm/<chart>/`.
 
 ## How the checker works
 
@@ -80,14 +80,14 @@ For `gen3_helm_images.py`: `0` success, `1` `--check` found problem tags, `2` er
 - **Nested images don't fall back to `appVersion`.** A blank tag in a nested block (such as `image.tube.tag: ""`) is reported as having nothing to deploy, because etl's templates use that tag with no `default`.
 - **Tags are reported exactly as written.** For unquoted tags that may be misread, the checker shows a warning rather than the value Helm would deploy.
 - **Blank tags assume the standard template.** The `appVersion` fallback assumes the chart's template uses `.Values.image.tag | default .Chart.AppVersion`, as every blank-tag gen3 chart did as of November 2026.
-- **A missing or null tag isn't treated like a blank one.** Helm's `default` treats `tag: ""`, `tag:` (null) and a missing `tag` key the same way: all three fall back to `appVersion`. This tool only resolves `tag: ""`. A chart with an `image:` block but no tag, or a null one, is shown as having no tag, and isn't flagged unless you use `--include-missing`. No gen3-helm chart was in that situation as of November 2026.
-- **`appVersion` itself isn't checked for quoting.** Helm recommends quoting it, since an unquoted `1.10` can become `1.1`. That's best enforced in gen3-helm's own chart linting, with a chart-testing schema that requires `appVersion` to be a string.
+- **A missing or null tag isn't treated like a blank one.** Helm's `default` treats `tag: ""`, `tag:` (null) and a missing `tag` key the same way: all three fall back to `appVersion`. This tool only resolves `tag: ""`. A chart with an `image:` block but no tag, or a null one, is shown as having no tag, and isn't flagged unless you use `--include-missing`. No `gen3-helm` chart was in that situation as of November 2026.
+- **`appVersion` itself isn't checked for quoting.** Helm recommends quoting it, since an unquoted `1.10` can become `1.1`. That's best enforced in `gen3-helm`'s own chart linting, with a chart-testing schema that requires `appVersion` to be a string.
 - **Read-only.** None of the tools change any files.
 - **Notifications have only been tested offline.** The message logic is covered by the offline test suite, but the [notifications feature](creating_image_tag_notifications/README.md) hasn't yet been run against a live Slack workspace, cron, or Kubernetes. Try `--dry-run` first, and please open an issue if anything doesn't work.
 
 ## Using it in CI
 
-`--check` is designed for CI. Because the checker can read any checkout with `--local`, a workflow in gen3-helm (or a fork) could check out this repository alongside its own code and run:
+`--check` is designed for CI. Because the checker can read any checkout with `--local`, a workflow in `gen3-helm` (or a fork) could check out this repository alongside its own code and run:
 
 ```
 python gen3_helm_images.py --local path/to/gen3-helm --check
@@ -108,11 +108,18 @@ Each script starts with design notes for maintainers, covering why it's built th
 
 ## How this was built
 
-This tool was built with AI assistance (Claude) under my direction. I'm not a programmer: the code was written by the AI, and I haven't reviewed it line by line. I defined what the tool should do, tested that it works as intended, and carefully reviewed all documentation and user-facing text.  
+This tool was built with AI assistance (Claude) under my direction. I'm not a programmer: the code was written by the AI, and I haven't reviewed it line by line. I defined what the tool should do, tested that it works as intended, and carefully reviewed all documentation and user-facing text. Some evidence that it works is that an earlier version of this tool was used to identify the image tags needing updates in this [`gen3-helm` PR](https://github.com/uc-cdis/gen3-helm/pull/767).  
 
 This tool isn't part of [`gen3-helm`](https://github.com/uc-cdis/gen3-helm/tree/master), so it isn't covered by the Gen3 team's security review. I had Claude review and harden it: size limits on downloads to guard against resource exhaustion attacks, a lock file that pins exact package versions and verifies their hashes for the scheduled Slack report, Markdown escaping in the image ages table, Dependabot, CI tests, and a SECURITY.md. The code still hasn't had an independent security review.
 
 If you find a bug or something that looks wrong in the code, please open an issue.   
+
+## Future Work  
+
+Although this `gen3-helm` tool only reports on service image tags and ages, there are other global `gen3-helm` reports that are tedious to create by hand. Here are some possible future extensions of the tool:    
+
+* **Enabled Services Report:** Reports what services are enabled and disabled in a given deployment config.  
+* **Tiered Access Control Report:** Settings for `tierAccessLevel` and its companions, `tierAccessLimit`, `tier_access_level`, and `guppyConfig.tierAccessLevel`, determine how much a user can see about Guppy/Elasticsearch data they aren't authorized for. However, these can be declared globally as well as: per-service; in Guppy, per-index; and, in frontends, per-tab. Although this property is an inert property in the global block for most services, discrepancies between services for an access-control field can be alarming and lead to time wasted with panicked investigation about the impact of the discrepancy. This tool reports every declared tiered-access value in a deployment, including chart defaults, and labels each as effective, overridden or inert. It will also point the user to check the frontend-framework `explorer.json` for discrepancies. It shows the effective level for each Guppy index and each Explorer tab, and flags per-index levels set on only some indices, frontend values that don't match Guppy, and a limit set when no index is `regular`.   
 
 ## License
 
